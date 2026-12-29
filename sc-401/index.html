@@ -83,6 +83,18 @@ mark.hi{background:var(--hi);color:var(--hic);padding:0 3px;border-radius:3px;fo
 .cue .crow > span:not(.lab){flex:1 1 0;min-width:0}
 .cue .lab{flex:0 0 90px;font-size:12px;font-weight:700;color:var(--dim)}
 .cue .ans{background:var(--cueans);border:1.5px solid var(--cuebd);color:var(--txt);border-radius:6px;padding:1px 6px;font-weight:700;display:inline-block;overflow-wrap:anywhere};line-height:1.55;max-width:100%;padding:4px 8px
+.yn{display:grid;gap:6px;margin-top:10px}
+.ynrow{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:7px 10px;flex-wrap:wrap}
+.ynrow .ynlab{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+.ynbtns{display:flex;gap:6px}
+.ynbtn{padding:4px 16px;border-radius:999px;font-weight:600}
+.ynbtn.sel{border-color:var(--acc);background:var(--accbg)}
+.ynbtn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.ynbtn.bad{background:var(--bad);border-color:var(--bad);color:#fff}
+.ynbtn.correct{outline:2px solid var(--ok)}
+.ynbtn:disabled{cursor:default}
+.ynbtn:disabled:not(.ok):not(.bad){opacity:.5}
+.ynres{font-size:13px;font-weight:700}
 </style></head><body>
 <header><h1 id="home">SC-401 Practice</h1><span class="sp"></span><span id="hinfo" class="small dim"></span></header>
 <div class="wrap" id="app"></div>
@@ -272,6 +284,52 @@ const fmtOf = q => {
 };
 const FMT_SHORT = Object.fromEntries(FMT_LIST.map(x => [x[0], x[2]]));
 const fmtShort = q => FMT_SHORT[fmtOf(q)] || '';
+function parseYN(q){
+  if (fmtOf(q) !== 'hot_yesno') return null;
+  const raw = String(q.atext || '');
+  const t = raw.replace(/\s+/g, ' ').trim();
+  const parts = t.split(/(?=\b[1-9]\.\s)/).map(x => x.trim()).filter(Boolean);
+  let rows = [];
+  for (const p of parts) {
+    const m = p.match(/^(\d+)\.\s*(?:(.*?):\s*)?(Yes|No)\s*$/i);
+    if (m) rows.push({ label: (m[2] || '').trim(), val: m[3].toLowerCase() === 'yes' });
+  }
+  if (rows.length < 2) {
+    rows = [];
+    for (const line of raw.split(/\r?\n/)) {
+      const m = line.trim().match(/^(.*?):\s*(Yes|No)\s*$/i);
+      if (m) rows.push({ label: m[1].trim(), val: m[2].toLowerCase() === 'yes' });
+    }
+  }
+  return rows.length >= 2 ? rows : null;
+}
+function ynHTML(q, a){
+  const rows = parseYN(q); if (!rows) return '';
+  const sel = a.yn || [];
+  const rev = !!a.revealed;
+  let h = '<div class="yn">';
+  rows.forEach((r, i) => {
+    const chosen = sel[i] || '';
+    const correct = r.val ? 'Yes' : 'No';
+    let res = '';
+    if (rev) {
+      if (!chosen) res = '<span class="ynres dim">ไม่ได้ตอบ (เฉลย ' + correct + ')</span>';
+      else if ((chosen === 'Yes') === r.val) res = '<span class="ynres" style="color:var(--ok)">✔ ถูก</span>';
+      else res = '<span class="ynres" style="color:var(--bad)">✘ ผิด (เฉลย ' + correct + ')</span>';
+    }
+    h += '<div class="ynrow"><span class="ynlab">' + (r.label ? esc(r.label) : 'ช่องที่ ' + (i + 1)) + '</span><span class="ynbtns">' +
+      ['Yes', 'No'].map(v => {
+        let c = 'ynbtn';
+        if (chosen === v) c += ' sel';
+        if (rev) {
+          if (chosen === v) c += ((v === 'Yes') === r.val) ? ' ok' : ' bad';
+          else if (v === correct) c += ' correct';
+        }
+        return '<button class="' + c + '" data-yn="' + i + '" data-v="' + v + '"' + (rev ? ' disabled' : '') + '>' + v + '</button>';
+      }).join(' ') + '</span> ' + res + '</div>';
+  });
+  return h + '</div>';
+}
 
 const fmtTime = ms => { const s = Math.floor(ms/1000); return Math.floor(s/3600) + ':' + String(Math.floor(s%3600/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); };
 const fmtDate = t => new Date(t).toLocaleString('th-TH', {dateStyle:'medium', timeStyle:'short'});
@@ -432,6 +490,7 @@ function answerBox(q, a, st) {
   const cls = st === 'ok' ? '' : st === 'bad' ? 'bad' : 'warn';
   let head;
   if (isAuto(q)) head = st === 'ok' ? '✔ ถูกต้อง' : st === 'bad' ? '✘ ไม่ถูก' : 'ยังไม่ได้ตอบ';
+  else if (a && a.ynChecked) head = st === 'ok' ? '✔ ตอบถูกทุกช่อง' : '✘ ยังมีช่องที่ตอบไม่ถูก';
   else head = st === 'ok' ? '✔ คุณให้คะแนนว่าถูก' : st === 'bad' ? '✘ คุณให้คะแนนว่าผิด' : 'เฉลย';
   let h = `<div class="fb ${cls}"><b>${head}</b>` + cueHTML(q);
   h += `<div><b>คำตอบ:</b> ${q.ans ? esc(q.ans.join(', ')) : fmtAnsHTML(q.atext)}${q.alt ? ' <span class="dim">(ยอมรับ ' + esc(q.alt.join(', ')) + ' ด้วย)</span>' : ''}</div>`;
@@ -490,7 +549,7 @@ function quiz() {
       }).join('') + '</div></details></div>';
 
     h += `<div class="card"><div class="qhead"><span class="qn">#${q.i} · ${topicName(q.t)} · Question ${q.n}</span><span class="pill">${typeName(q.type)}</span><span class="pill">${fmtShort(q)}</span>
-      ${isAuto(q) ? '' : '<span class="pill warn">ให้คะแนนตัวเอง</span>'}
+      ${isAuto(q) || parseYN(q) ? '' : '<span class="pill warn">ให้คะแนนตัวเอง</span>'}
       <span class="sp" style="flex:1"></span><label class="small"><input type="checkbox" id="flag" ${r.flags.includes(i) ? 'checked' : ''}> ทำเครื่องหมายไว้ทวน</label></div>
       ${stemHTML(q, isAuto(q) ? mcReveal : !!a.revealed)}`;
     if (isAuto(q)) {
@@ -498,6 +557,17 @@ function quiz() {
       h += choicesHTML(q, a, mcReveal, mcReveal);
       if (practice && !a.checked) h += `<button class="pri" id="check" ${(a.sel || []).length ? '' : 'disabled'}>ตรวจคำตอบ</button>`;
       if (mcReveal) h += answerBox(q, a, st);
+    } else if (parseYN(q)) {
+      h += ynHTML(q, a);
+      if (!a.revealed) {
+        const rowsYN = parseYN(q);
+        const doneYN = rowsYN.every((r, k) => a.yn && a.yn[k]);
+        h += `<div class="row" style="margin-top:8px"><button class="pri" id="checkYN" ${doneYN ? '' : 'disabled'}>ตรวจคำตอบ</button><button class="sm" id="skipYN">ข้าม ดูเฉลย</button></div>`;
+      } else {
+        h += answerBox(q, a, st);
+        if (a.ynChecked) h += `<div class="row" style="margin-top:10px"><button class="sm" id="retryYN">↺ ลองตอบใหม่</button></div>`;
+        else h += `<div class="row" style="margin-top:10px"><span>คำตอบของคุณ:</span><button class="${a.self === true ? 'ok' : ''}" id="selfok">ถูก</button><button class="${a.self === false ? 'bad' : ''}" id="selfbad">ผิด</button></div>`;
+      }
     } else {
       h += `<div style="margin-top:12px"><textarea id="note" rows="2" placeholder="จดคำตอบของคุณไว้ก่อนดูเฉลย (ไม่บังคับ)">${esc(a.note || '')}</textarea></div>`;
       if (!a.revealed) h += `<div style="margin-top:8px"><button class="pri" id="reveal">ดูเฉลย</button></div>`;
@@ -526,6 +596,17 @@ function quiz() {
     });
     if ($('#check')) $('#check').onclick = () => { a.checked = true; save(); draw(); };
     if ($('#note')) $('#note').oninput = e => { a.note = e.target.value; save(); };
+    document.querySelectorAll('.ynbtn:not([disabled])').forEach(el => el.onclick = () => {
+      a.yn = (a.yn || []).slice(); a.yn[+el.dataset.yn] = el.dataset.v; save(); draw();
+    });
+    if ($('#checkYN')) $('#checkYN').onclick = () => {
+      const rowsYN = parseYN(q) || [];
+      const selYN = a.yn || [];
+      a.self = rowsYN.every((r, k) => selYN[k] && ((selYN[k] === 'Yes') === r.val));
+      a.revealed = true; a.ynChecked = true; save(); draw();
+    };
+    if ($('#skipYN')) $('#skipYN').onclick = () => { a.revealed = true; a.ynChecked = false; delete a.self; save(); draw(); };
+    if ($('#retryYN')) $('#retryYN').onclick = () => { a.yn = []; a.revealed = false; delete a.self; delete a.ynChecked; save(); draw(); };
     if ($('#reveal')) $('#reveal').onclick = () => { a.revealed = true; save(); draw(); };
     if ($('#selfok')) $('#selfok').onclick = () => { a.self = true; save(); draw(); };
     if ($('#selfbad')) $('#selfbad').onclick = () => { a.self = false; save(); draw(); };
@@ -590,11 +671,11 @@ function result(id) {
     $('#rvlist').innerHTML = r.qids.map((i, k) => {
       const q = BY[i], a = r.ans[i] || {}, st = status(q, a);
       if (only && st === 'ok') return '';
-      const yours = isAuto(q) ? ((a.sel || []).join(', ') || '—') : (a.note ? esc(a.note) : (a.revealed ? 'ให้คะแนนตัวเอง' : '—'));
+      const yours = isAuto(q) ? ((a.sel || []).join(', ') || '—') : (parseYN(q) && a.yn && a.yn.some(Boolean) ? a.yn.map(v => v || '—').join(' / ') : (a.note ? esc(a.note) : (a.revealed ? 'ให้คะแนนตัวเอง' : '—')));
       return `<details class="rv"><summary><b>${k + 1}.</b> <span class="pill ${st === 'ok' ? 'ok' : 'bad'}">${st === 'ok' ? 'ถูก' : st === 'none' ? 'ไม่ได้ตอบ' : 'ผิด'}</span>
         <span class="small">#${q.i} · ${topicName(q.t)} · Q${q.n} · ${typeName(q.type)} · ${fmtShort(q)}</span> <span class="small dim">คุณตอบ: ${yours}${q.ans ? ' · เฉลย: ' + q.ans.join(', ') : ''}</span>
         ${r.flags.includes(i) ? '<span class="pill warn">ทวน</span>' : ''}</summary>
-        <div style="padding:8px 0">${stemHTML(q, true)}${isAuto(q) ? choicesHTML(q, a, true, true) : ''}${answerBox(q, a, st)}</div></details>`;
+        <div style="padding:8px 0">${stemHTML(q, true)}${isAuto(q) ? choicesHTML(q, a, true, true) : (parseYN(q) && a.yn && a.yn.some(Boolean) ? ynHTML(q, Object.assign({}, a, {revealed: true})) : '')}${answerBox(q, a, st)}</div></details>`;
     }).join('') || '<p class="dim">ไม่มีข้อผิด 🎉</p>';
   };
   $('#onlybad').onchange = list; list();
