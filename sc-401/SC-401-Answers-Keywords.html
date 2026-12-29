@@ -35,9 +35,10 @@ mark.qhit{outline:2px solid var(--acc);outline-offset:1px}
 .qtop .sp{flex:1}
 .cue{background:var(--cuebg);border:1px solid var(--cuebd);border-left:5px solid var(--ansbd);border-radius:10px;padding:9px 12px;margin:0 0 10px;display:grid;gap:5px}
 .cue .crow{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.cue .crow > span:not(.lab){flex:1 1 0;min-width:0}
 .cue .lab{flex:0 0 90px;font-size:12px;font-weight:700;color:var(--dim)}
 .cue .kwlist{margin:0}
-.amark{background:var(--ansbg);color:var(--txt);border:1.5px solid var(--ansbd);border-radius:6px;padding:1px 6px;font-weight:700;display:inline-block;margin:1px 2px 1px 0;overflow-wrap:anywhere}
+.amark{background:var(--ansbg);color:var(--txt);border:1.5px solid var(--ansbd);border-radius:6px;padding:1px 6px;font-weight:700;display:inline-block;margin:1px 2px 1px 0;overflow-wrap:anywhere};line-height:1.55;max-width:100%
 .stem{overflow-wrap:anywhere;line-height:1.65}
 .stem.clamped{max-height:250px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 65%,transparent);mask-image:linear-gradient(#000 65%,transparent)}
 .stem img,.aimg img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px;margin:6px 0;cursor:zoom-in;display:block}
@@ -162,13 +163,31 @@ function choicesHTML(q){
   }).join('') + '</div>';
 }
 
+function fmtAnsLines(raw){
+  const res = [];
+  const src = String(raw ?? '').replace(/\r\n?/g, '\n');
+  for (const nl of src.split('\n')) {
+    for (const chunk of nl.split(/\s{2,}/)) {
+      let s = chunk.trim();
+      if (!s) continue;
+      if ((s.match(/ > /g) || []).length >= 3) s = s.replace(/ > /g, ' >\n');
+      s = s.replace(/(?<=[A-Za-z)\]"']\.)\s+(?=[A-Z])/g, '\n');
+      s = s.replace(/;\s+(?=['"“‘(]?[A-Z])/g, '\n');
+      s = s.replace(/\s+(and\s+['"“‘])/g, '\n$1');
+      for (const l of s.split('\n')) { const t = l.trim(); if (t) res.push(t); }
+    }
+  }
+  return res;
+}
+function fmtAnsHTML(raw){
+  return fmtAnsLines(raw).map(esc).join('<br>');
+}
 function answerSpans(q){
   if (q.ans && q.ans.length) {
     return q.ans.map(l => '<span class="amark">' + esc(l) + '. ' + esc(choiceText(q, l)) + '</span>').join(' ');
   }
-  const at = String(q.atext || 'UNKNOWN').replace(/\s*\n+\s*/g, '  ·  ');
-  const short = at.length > 240 ? at.slice(0, 240) + '…' : at;
-  return '<span class="amark">' + esc(short) + '</span>';
+  const at = String(q.atext || 'UNKNOWN');
+  return '<span class="amark">' + fmtAnsHTML(at) + '</span>';
 }
 
 function cardHTML(q){
@@ -199,7 +218,7 @@ function cardHTML(q){
   h += choicesHTML(q);
   if (!q.ans) {
     const at = String(q.atext || 'UNKNOWN');
-    const atHtml = hilite(esc(at).replace(/\n/g, '<br>'), q.kw, null, 'hi');
+    const atHtml = hilite(fmtAnsHTML(at), q.kw, null, 'hi');
     h += '<div class="abox"><span class="alab">เฉลย (ข้อความ)</span><div>' + atHtml + '</div>' +
          (q.aimg ? '<div class="aimg">' + String(q.aimg).replace(/<img /gi, '<img loading="lazy" ') + '</div>' : '') + '</div>';
   }

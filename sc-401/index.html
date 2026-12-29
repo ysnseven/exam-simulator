@@ -80,8 +80,9 @@ textarea{width:100%;font:inherit;background:var(--panel);color:var(--txt);border
 mark.hi{background:var(--hi);color:var(--hic);padding:0 3px;border-radius:3px;font-weight:600}
 .cue{background:var(--cuebg);border:1px solid var(--cuebd);border-left:4px solid #e0b400;border-radius:8px;padding:8px 11px;margin:8px 0;display:grid;gap:4px}
 .cue .crow{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.cue .crow > span:not(.lab){flex:1 1 0;min-width:0}
 .cue .lab{flex:0 0 90px;font-size:12px;font-weight:700;color:var(--dim)}
-.cue .ans{background:var(--cueans);border:1.5px solid var(--cuebd);color:var(--txt);border-radius:6px;padding:1px 6px;font-weight:700;display:inline-block;overflow-wrap:anywhere}
+.cue .ans{background:var(--cueans);border:1.5px solid var(--cuebd);color:var(--txt);border-radius:6px;padding:1px 6px;font-weight:700;display:inline-block;overflow-wrap:anywhere};line-height:1.55;max-width:100%;padding:4px 8px
 </style></head><body>
 <header><h1 id="home">SC-401 Practice</h1><span class="sp"></span><span id="hinfo" class="small dim"></span></header>
 <div class="wrap" id="app"></div>
@@ -181,6 +182,25 @@ function hiliteHTML(htmlText, terms) {
   const re = new RegExp('(' + pats.join('|') + ')', 'gi');
   return String(htmlText).split(/(<[^>]*>)/).map(seg => (seg && seg[0] !== '<') ? seg.replace(re, m => '<mark class="hi">' + m + '</mark>') : seg).join('');
 }
+function fmtAnsLines(raw){
+  const res = [];
+  const src = String(raw ?? '').replace(/\r\n?/g, '\n');
+  for (const nl of src.split('\n')) {
+    for (const chunk of nl.split(/\s{2,}/)) {
+      let s = chunk.trim();
+      if (!s) continue;
+      if ((s.match(/ > /g) || []).length >= 3) s = s.replace(/ > /g, ' >\n');
+      s = s.replace(/(?<=[A-Za-z)\]"']\.)\s+(?=[A-Z])/g, '\n');
+      s = s.replace(/;\s+(?=['"“‘(]?[A-Z])/g, '\n');
+      s = s.replace(/\s+(and\s+['"“‘])/g, '\n$1');
+      for (const l of s.split('\n')) { const t = l.trim(); if (t) res.push(t); }
+    }
+  }
+  return res;
+}
+function fmtAnsHTML(raw){
+  return fmtAnsLines(raw).map(esc).join('<br>');
+}
 function cueHTML(q) {
   const kw = (q.kw && q.kw.length)
     ? q.kw.map(k => '<mark class="hi">' + esc(k) + '</mark>').join(' ')
@@ -189,7 +209,7 @@ function cueHTML(q) {
   if (q.ans && q.ans.length) {
     ans = q.ans.map(l => { const c = (q.ch || []).find(x => x[0] === l); return '<span class="ans">' + esc(l + '. ' + (c ? c[1] : '')) + '</span>'; }).join(' ');
   } else {
-    ans = '<span class="ans">' + esc(String(q.atext || 'UNKNOWN')) + '</span>';
+    ans = '<span class="ans">' + fmtAnsHTML(String(q.atext || 'UNKNOWN')) + '</span>';
   }
   let h = '<div class="cue"><div class="crow"><span class="lab">🔑 คีย์เวิร์ด</span><span>' + kw + '</span></div>';
   if (TIPS[q.i]) h += '<div class="crow"><span class="lab">💡 จำง่าย ๆ</span><span>' + esc(TIPS[q.i]) + '</span></div>';
@@ -390,7 +410,7 @@ function answerBox(q, a, st) {
   if (isAuto(q)) head = st === 'ok' ? '✔ ถูกต้อง' : st === 'bad' ? '✘ ไม่ถูก' : 'ยังไม่ได้ตอบ';
   else head = st === 'ok' ? '✔ คุณให้คะแนนว่าถูก' : st === 'bad' ? '✘ คุณให้คะแนนว่าผิด' : 'เฉลย';
   let h = `<div class="fb ${cls}"><b>${head}</b>` + cueHTML(q);
-  h += `<div><b>คำตอบ:</b> ${esc(q.ans ? q.ans.join(', ') : q.atext)}${q.alt ? ' <span class="dim">(ยอมรับ ' + esc(q.alt.join(', ')) + ' ด้วย)</span>' : ''}</div>`;
+  h += `<div><b>คำตอบ:</b> ${q.ans ? esc(q.ans.join(', ')) : fmtAnsHTML(q.atext)}${q.alt ? ' <span class="dim">(ยอมรับ ' + esc(q.alt.join(', ')) + ' ด้วย)</span>' : ''}</div>`;
   if (q.ans && q.atext && q.atext !== q.ans.join(',') && q.atext.length > 3) h += `<div class="small">${esc(q.atext)}</div>`;
   if (q.aimg) h += `<div class="aimg">${q.aimg}</div>`;
   if (q.verdict === 'wrong') h += '<div class="small"><span class="pill bad">dump เดิมตอบผิด</span> คำตอบนี้คือคำตอบที่แก้แล้ว</div>';
