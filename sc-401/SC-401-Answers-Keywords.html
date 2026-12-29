@@ -79,6 +79,7 @@ td.c4,td.c3{max-width:340px}
   <select id="ftopic" title="Topic">
     <option value="">ทุก Topic</option><option value="1">Topic 1</option><option value="2">Topic 2</option><option value="3">Topic 3</option><option value="777">อื่น ๆ</option>
   </select>
+  <select id="ffmt" title="รูปแบบคำตอบ"><option value="">ทุกรูปแบบคำตอบ</option></select>
   <select id="fverdict" title="สถานะการตรวจคำตอบ">
     <option value="">ทุกสถานะ</option><option value="correct">ตรวจแล้วตรงกัน</option><option value="fixed">dump เดิมตอบผิด (แก้แล้ว)</option><option value="check">กำกวม / ตรวจสอบไม่ได้</option>
   </select>
@@ -112,6 +113,27 @@ const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 const strip = h => String(h||'').replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();
 const topicName = t => t === 777 ? 'อื่น ๆ' : 'Topic ' + t;
 const typeName = t => ({mc:'ปรนัย', hotspot:'Hotspot', dragdrop:'Drag & Drop', other:'อื่น ๆ'}[t] || t);
+const FMT_LIST = [
+  ['mc1', 'ปรนัย — เลือกข้อเดียว', 'เลือกข้อเดียว'],
+  ['mc2', 'ปรนัย — เลือก 2 ข้อ', 'เลือก 2 ข้อ'],
+  ['mc3', 'ปรนัย — เลือก 3 ข้อ', 'เลือก 3 ข้อ'],
+  ['hot_yesno', 'Hotspot — YES/NO 3 ช่อง', 'YES/NO 3 ช่อง'],
+  ['hot_dd', 'Hotspot — dropdown / เติมช่อง', 'Dropdown / เติมช่อง'],
+  ['dragdrop', 'Drag & Drop', 'Drag & Drop'],
+  ['sim', 'Simulation / อื่น ๆ', 'Simulation']
+];
+const fmtOf = q => {
+  if (q.ans && q.ans.length) return q.ans.length === 1 ? 'mc1' : q.ans.length === 2 ? 'mc2' : 'mc3';
+  if (q.type === 'dragdrop') return 'dragdrop';
+  if (q.type === 'hotspot') {
+    const yn = (String(q.atext || '').match(/\b(Yes|No)\b/g) || []).length;
+    return yn >= 2 ? 'hot_yesno' : 'hot_dd';
+  }
+  return 'sim';
+};
+const FMT_SHORT = Object.fromEntries(FMT_LIST.map(x => [x[0], x[2]]));
+const fmtShort = q => FMT_SHORT[fmtOf(q)] || '';
+
 const confName = c => ({high:'สูง', medium:'กลาง', low:'ต่ำ'}[c] || c || '');
 const choiceText = (q, l) => { const c = q.ch.find(x => x[0] === l); return c ? c[1] : ''; };
 
@@ -119,7 +141,7 @@ const choiceText = (q, l) => { const c = q.ch.find(x => x[0] === l); return c ? 
 Q.forEach(q => {
   q._long = strip(q.stem).length > 1300;
   q._hay = [strip(q.stem), q.ch.map(c => c[1]).join(' '), q.atext, q.reason, q.focus,
-            q.kw.join(' '), '#' + q.i, q.i, topicName(q.t), typeName(q.type)].join(' ').toLowerCase();
+            q.kw.join(' '), '#' + q.i, q.i, topicName(q.t), typeName(q.type), fmtShort(q)].join(' ').toLowerCase();
 });
 const BY = Object.fromEntries(Q.map(q => [q.i, q]));
 
@@ -192,7 +214,7 @@ function answerSpans(q){
 
 function cardHTML(q){
   const v = q.verdict;
-  let pills = '<span class="pill">' + esc(topicName(q.t)) + '</span><span class="pill">' + esc(typeName(q.type)) + '</span>';
+  let pills = '<span class="pill">' + esc(topicName(q.t)) + '</span><span class="pill">' + esc(typeName(q.type)) + '</span><span class="pill">' + esc(fmtShort(q)) + '</span>';
   if (v === 'wrong') pills += '<span class="pill bad">dump เดิมตอบผิด · เฉลยนี้แก้แล้ว</span>';
   else if (v === 'ambiguous') pills += '<span class="pill warn">คำตอบกำกวม</span>';
   else if (v === 'unverifiable') pills += '<span class="pill warn">ตรวจสอบไม่ได้</span>';
@@ -255,7 +277,7 @@ function refreshStem(q, extra){
 
 function applyFilters(){
   const query = $('#q').value.trim().toLowerCase();
-  const ftype = $('#ftype').value, ftopic = $('#ftopic').value, fv = $('#fverdict').value;
+  const ftype = $('#ftype').value, ftopic = $('#ftopic').value, fv = $('#fverdict').value, ffmt = $('#ffmt').value;
   const extra = query.length >= 2 ? [query] : null;
   let shown = 0;
   for (const q of Q) {
@@ -264,6 +286,7 @@ function applyFilters(){
     const v = q.verdict;
     const ok = (!ftype || q.type === ftype) &&
       (!ftopic || String(q.t) === ftopic) &&
+      (!ffmt || fmtOf(q) === ffmt) &&
       (!fv || (fv === 'fixed' ? v === 'wrong' : fv === 'check' ? (v === 'ambiguous' || v === 'unverifiable') : v === 'correct')) &&
       (!query || q._hay.includes(query));
     el.style.display = ok ? '' : 'none';
@@ -279,7 +302,8 @@ function debounced(){
 
 // events
 $('#q').addEventListener('input', debounced);
-['#ftype', '#ftopic', '#fverdict'].forEach(sel => $(sel).addEventListener('change', applyFilters));
+['#ftype', '#ftopic', '#fverdict', '#ffmt'].forEach(sel => $(sel).addEventListener('change', applyFilters));
+$('#ffmt').innerHTML += FMT_LIST.map(([k, lab]) => '<option value="' + k + '">' + esc(lab) + ' (' + Q.filter(q => fmtOf(q) === k).length + ')</option>').join('');
 document.addEventListener('click', e => {
   const more = e.target.closest('[data-more]');
   if (more) {

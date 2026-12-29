@@ -252,6 +252,27 @@ function lastResults() {           // latest status per question across finished
 }
 const typeName = t => ({mc:'ปรนัย', hotspot:'Hotspot', dragdrop:'Drag & Drop', other:'อื่น ๆ'}[t] || t);
 const topicName = t => t === 777 ? 'อื่น ๆ' : 'Topic ' + t;
+const FMT_LIST = [
+  ['mc1', 'ปรนัย — เลือกข้อเดียว', 'เลือกข้อเดียว'],
+  ['mc2', 'ปรนัย — เลือก 2 ข้อ', 'เลือก 2 ข้อ'],
+  ['mc3', 'ปรนัย — เลือก 3 ข้อ', 'เลือก 3 ข้อ'],
+  ['hot_yesno', 'Hotspot — YES/NO 3 ช่อง', 'YES/NO 3 ช่อง'],
+  ['hot_dd', 'Hotspot — dropdown / เติมช่อง', 'Dropdown / เติมช่อง'],
+  ['dragdrop', 'Drag & Drop', 'Drag & Drop'],
+  ['sim', 'Simulation / อื่น ๆ', 'Simulation']
+];
+const fmtOf = q => {
+  if (q.ans && q.ans.length) return q.ans.length === 1 ? 'mc1' : q.ans.length === 2 ? 'mc2' : 'mc3';
+  if (q.type === 'dragdrop') return 'dragdrop';
+  if (q.type === 'hotspot') {
+    const yn = (String(q.atext || '').match(/\b(Yes|No)\b/g) || []).length;
+    return yn >= 2 ? 'hot_yesno' : 'hot_dd';
+  }
+  return 'sim';
+};
+const FMT_SHORT = Object.fromEntries(FMT_LIST.map(x => [x[0], x[2]]));
+const fmtShort = q => FMT_SHORT[fmtOf(q)] || '';
+
 const fmtTime = ms => { const s = Math.floor(ms/1000); return Math.floor(s/3600) + ':' + String(Math.floor(s%3600/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); };
 const fmtDate = t => new Date(t).toLocaleString('th-TH', {dateStyle:'medium', timeStyle:'short'});
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -292,6 +313,8 @@ function home() {
       <label><input type="radio" name="pool" value="new" ${newPool ? '' : 'disabled'}> ข้อที่ยังไม่เคยทำ (${newPool} ข้อ)</label>
       <b style="margin-top:8px">Topic</b>
       <div class="row">${TOPICS.map(t => `<label><input type="checkbox" name="topic" value="${t}" checked> ${topicName(t)} (${Q.filter(q => q.t === t).length})</label>`).join('')}</div>
+      <b style="margin-top:8px">รูปแบบคำตอบ</b>
+      <div class="row">${FMT_LIST.map(([k, lab]) => `<label><input type="checkbox" name="fmt" value="${k}" checked> ${lab} (${Q.filter(q => fmtOf(q) === k).length})</label>`).join('')}</div>
       <b style="margin-top:8px">ช่วงหมายเลขข้อ (#1–#${Q.length})</b>
       <div class="row">จาก <input type="number" id="rfrom" min="1" max="${Q.length}" value="1" style="width:80px"> ถึง <input type="number" id="rto" min="1" max="${Q.length}" value="${Q.length}" style="width:80px"> <button class="sm" id="rreset">ทั้งหมด</button></div>
       <div class="dim small">ใช้เลข # เดียวกับในไฟล์ PDF</div>
@@ -334,8 +357,9 @@ function home() {
   const pickPool = () => {
     const pool = document.querySelector('input[name=pool]:checked').value;
     const tops = [...document.querySelectorAll('input[name=topic]:checked')].map(x => +x.value);
+    const fmts = [...document.querySelectorAll('input[name=fmt]:checked')].map(x => x.value);
     const [lo, hi] = range();
-    return Q.filter(q => tops.includes(q.t) && q.i >= lo && q.i <= hi && (
+    return Q.filter(q => tops.includes(q.t) && fmts.includes(fmtOf(q)) && q.i >= lo && q.i <= hi && (
       pool === 'all' || pool === 'auto' && isAuto(q) || pool === 'self' && !isAuto(q) ||
       pool === 'wrong' && q.i in last && last[q.i] !== 'ok' || pool === 'new' && !(q.i in last)));
   };
@@ -344,7 +368,7 @@ function home() {
     $('#poolinfo').textContent = 'มี ' + n + ' ข้อในชุดที่เลือก';
     $('#cnt').disabled = $('#allq').checked; $('#cnt').max = n;
   };
-  document.querySelectorAll('input[name=pool],input[name=topic],#allq').forEach(x => x.onchange = upd);
+  document.querySelectorAll('input[name=pool],input[name=topic],input[name=fmt],#allq').forEach(x => x.onchange = upd);
   $('#rfrom').oninput = $('#rto').oninput = upd;
   $('#rreset').onclick = () => { $('#rfrom').value = 1; $('#rto').value = Q.length; upd(); };
   upd();
@@ -465,7 +489,7 @@ function quiz() {
         return `<button class="${c}" data-go="${k}">${k + 1}</button>`;
       }).join('') + '</div></details></div>';
 
-    h += `<div class="card"><div class="qhead"><span class="qn">#${q.i} · ${topicName(q.t)} · Question ${q.n}</span><span class="pill">${typeName(q.type)}</span>
+    h += `<div class="card"><div class="qhead"><span class="qn">#${q.i} · ${topicName(q.t)} · Question ${q.n}</span><span class="pill">${typeName(q.type)}</span><span class="pill">${fmtShort(q)}</span>
       ${isAuto(q) ? '' : '<span class="pill warn">ให้คะแนนตัวเอง</span>'}
       <span class="sp" style="flex:1"></span><label class="small"><input type="checkbox" id="flag" ${r.flags.includes(i) ? 'checked' : ''}> ทำเครื่องหมายไว้ทวน</label></div>
       ${stemHTML(q, isAuto(q) ? mcReveal : !!a.revealed)}`;
@@ -568,7 +592,7 @@ function result(id) {
       if (only && st === 'ok') return '';
       const yours = isAuto(q) ? ((a.sel || []).join(', ') || '—') : (a.note ? esc(a.note) : (a.revealed ? 'ให้คะแนนตัวเอง' : '—'));
       return `<details class="rv"><summary><b>${k + 1}.</b> <span class="pill ${st === 'ok' ? 'ok' : 'bad'}">${st === 'ok' ? 'ถูก' : st === 'none' ? 'ไม่ได้ตอบ' : 'ผิด'}</span>
-        <span class="small">#${q.i} · ${topicName(q.t)} · Q${q.n} · ${typeName(q.type)}</span> <span class="small dim">คุณตอบ: ${yours}${q.ans ? ' · เฉลย: ' + q.ans.join(', ') : ''}</span>
+        <span class="small">#${q.i} · ${topicName(q.t)} · Q${q.n} · ${typeName(q.type)} · ${fmtShort(q)}</span> <span class="small dim">คุณตอบ: ${yours}${q.ans ? ' · เฉลย: ' + q.ans.join(', ') : ''}</span>
         ${r.flags.includes(i) ? '<span class="pill warn">ทวน</span>' : ''}</summary>
         <div style="padding:8px 0">${stemHTML(q, true)}${isAuto(q) ? choicesHTML(q, a, true, true) : ''}${answerBox(q, a, st)}</div></details>`;
     }).join('') || '<p class="dim">ไม่มีข้อผิด 🎉</p>';
